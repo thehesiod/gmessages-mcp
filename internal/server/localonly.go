@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/subtle"
 	"net"
 	"net/http"
 	"net/url"
@@ -47,4 +48,19 @@ func isLoopbackOrigin(origin string) bool {
 	}
 
 	return isLoopbackHost(u.Host)
+}
+
+// requireToken rejects requests without the daemon's bearer token, so a local program that can reach
+// the port still can't send messages or delete voicemail.
+func requireToken(token string, next http.Handler) http.Handler {
+	want := []byte("Bearer " + token)
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
+			http.Error(w, "missing or invalid bearer token", http.StatusUnauthorized)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
 }
