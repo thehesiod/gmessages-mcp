@@ -91,7 +91,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/mcp", mcpserver.NewStreamableHTTPServer(s.mcp, mcpserver.WithStateLess(true)))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 
-	return mux
+	return localOnly(mux)
 }
 
 func jsonResult(v any) (*mcp.CallToolResult, error) {
