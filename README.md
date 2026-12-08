@@ -40,7 +40,7 @@ Register the daemon with Claude Code so it fetches the bearer token from the key
 "gmessages": {
   "type": "http",
   "url": "http://127.0.0.1:8766/mcp",
-  "headersHelper": "C:\path\to\bin\gmessages-mcp.exe token"
+  "headersHelper": "C:/path/to/bin/gmessages-mcp.exe token"
 }
 ```
 
