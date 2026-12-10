@@ -11,9 +11,15 @@ import (
 // localOnly rejects requests that a web page could send to this loopback server.
 // A DNS-rebinding page reaches 127.0.0.1 under its own hostname, so the Host header
 // must name a loopback address; a cross-site browser request carries a foreign Origin.
-// Local MCP clients send a loopback Host and no Origin.
+// Local MCP clients send a loopback Host and no Origin. The peer address is checked too:
+// Host and Origin are caller-controlled, so on a non-loopback -addr they alone would let a
+// remote client through.
 func localOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopbackPeer(r.RemoteAddr) {
+			http.Error(w, "forbidden peer", http.StatusForbidden)
+			return
+		}
 		if !isLoopbackHost(r.Host) {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
@@ -25,6 +31,16 @@ func localOnly(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+func isLoopbackPeer(remoteAddr string) bool {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+
+	return ip != nil && ip.IsLoopback()
 }
 
 func isLoopbackHost(hostport string) bool {

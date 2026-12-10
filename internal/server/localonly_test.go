@@ -25,6 +25,7 @@ func TestLocalOnly(t *testing.T) {
 	}
 	for _, c := range cases {
 		req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		req.RemoteAddr = "127.0.0.1:51000"
 		req.Host = c.host
 		if c.origin != "" {
 			req.Header.Set("Origin", c.origin)
@@ -34,6 +35,30 @@ func TestLocalOnly(t *testing.T) {
 		if rec.Code != c.want {
 			t.Errorf("host=%q origin=%q: got %d, want %d", c.host, c.origin, rec.Code, c.want)
 		}
+	}
+}
+
+func TestLocalOnlyRejectsRemotePeer(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	h := localOnly(ok)
+	for _, peer := range []string{"203.0.113.7:40000", "[2001:db8::1]:40000", "garbage"} {
+		// A remote client can claim a loopback Host and omit Origin; the peer address still gives it away.
+		req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		req.RemoteAddr = peer
+		req.Host = "localhost:8766"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("peer=%q: got %d, want 403", peer, rec.Code)
+		}
+	}
+	req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+	req.RemoteAddr = "[::1]:40000"
+	req.Host = "localhost:8766"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("peer=[::1]: got %d, want 200", rec.Code)
 	}
 }
 
