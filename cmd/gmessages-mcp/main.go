@@ -20,6 +20,7 @@ const usage = `gmessages-mcp — Google Messages (SMS/RCS) + Google Fi calls/voi
 
   gmessages-mcp serve [-addr host:port]  run the MCP daemon (default 127.0.0.1:8766, path /mcp)
   gmessages-mcp call <tool> [json]      call a tool on the running daemon
+  gmessages-mcp token                   print the auth header MCP clients must send (JSON, for headersHelper)
   gmessages-mcp auth-browser            launch the sign-in Chromium (CDP port 9230)
   gmessages-mcp save-cookies            copy Google cookies from the sign-in browser into the keyring
   gmessages-mcp fi-raw <Method> <json>  discovery: POST a raw MessageStore request (extension appended)
@@ -39,6 +40,8 @@ func main() {
 		err = runServe(ctx, os.Args[2:])
 	case "call":
 		err = runCall(ctx, os.Args[2:])
+	case "token":
+		err = runToken()
 	case "auth-browser":
 		err = runAuthBrowser()
 	case "save-cookies":

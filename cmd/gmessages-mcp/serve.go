@@ -6,17 +6,20 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/mark3labs/mcp-go/client"
+	"github.com/mark3labs/mcp-go/client/transport"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/rs/zerolog"
 
 	"github.com/thehesiod/gmessages-mcp/internal/browser"
 	"github.com/thehesiod/gmessages-mcp/internal/server"
+	"github.com/thehesiod/gmessages-mcp/internal/session"
 	"github.com/thehesiod/gmessages-mcp/internal/transcribe"
 )
 
@@ -28,6 +31,10 @@ func runServe(ctx context.Context, args []string) error {
 	sttURL := fs.String("transcribe-url", transcribe.DefaultURL, "local OpenAI-compatible speech-to-text endpoint (whisper-server)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	// The handler rejects any non-loopback Host header, so listening elsewhere would only expose the port.
+	if host, _, err := net.SplitHostPort(*addr); err != nil || !isLoopbackIP(host) {
+		return fmt.Errorf("-addr must be a loopback address such as %s, got %q", defaultAddr, *addr)
 	}
 
 	logPath := filepath.Join(browser.BaseDir(), "gmessages-mcp.log")
@@ -46,13 +53,17 @@ func runServe(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	token, err := session.APIToken()
+	if err != nil {
+		return err
+	}
 	srv, err := server.New(ctx, account, log, stt)
 	if err != nil {
 		return err
 	}
 	defer srv.Close()
 
-	httpSrv := &http.Server{Addr: *addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	httpSrv := &http.Server{Addr: *addr, Handler: srv.Handler(token), ReadHeaderTimeout: 10 * time.Second}
 	errCh := make(chan error, 1)
 	go func() { errCh <- httpSrv.ListenAndServe() }()
 	log.Info().Str("addr", *addr).Msg("serving MCP at /mcp")
@@ -86,7 +97,12 @@ func runCall(ctx context.Context, args []string) error {
 	if addr == "" {
 		addr = defaultAddr
 	}
-	c, err := client.NewStreamableHttpClient("http://" + addr + "/mcp")
+	token, err := session.APIToken()
+	if err != nil {
+		return err
+	}
+	c, err := client.NewStreamableHttpClient("http://"+addr+"/mcp",
+		transport.WithHTTPHeaders(map[string]string{"Authorization": "Bearer " + token}))
 	if err != nil {
 		return err
 	}
@@ -116,4 +132,21 @@ func runCall(ctx context.Context, args []string) error {
 	}
 
 	return nil
+}
+
+// runToken prints the Authorization header MCP clients must send, as the JSON object Claude Code's
+// headersHelper expects, so the token stays in the keyring instead of client config files.
+func runToken() error {
+	token, err := session.APIToken()
+	if err != nil {
+		return err
+	}
+
+	return json.NewEncoder(os.Stdout).Encode(map[string]string{"Authorization": "Bearer " + token})
+}
+
+func isLoopbackIP(host string) bool {
+	ip := net.ParseIP(host)
+
+	return ip != nil && ip.IsLoopback()
 }

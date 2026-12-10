@@ -86,12 +86,16 @@ func (s *Server) Close() {
 	s.persist()
 }
 
-func (s *Server) Handler() http.Handler {
+// Handler serves /mcp to clients that send token as a bearer token; /healthz stays open.
+func (s *Server) Handler(token string) http.Handler {
+	if token == "" {
+		panic("server.Handler: empty MCP token")
+	}
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", mcpserver.NewStreamableHTTPServer(s.mcp, mcpserver.WithStateLess(true)))
+	mux.Handle("/mcp", requireToken(token, mcpserver.NewStreamableHTTPServer(s.mcp, mcpserver.WithStateLess(true))))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 
-	return mux
+	return localOnly(mux)
 }
 
 func jsonResult(v any) (*mcp.CallToolResult, error) {

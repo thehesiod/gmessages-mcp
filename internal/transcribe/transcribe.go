@@ -41,7 +41,10 @@ func New(endpoint, cacheDir string) (*Client, error) {
 		return nil, fmt.Errorf("transcribe URL must be on this machine (loopback), got host %q", h)
 	}
 
-	return &Client{url: endpoint, cacheDir: cacheDir, http: &http.Client{Timeout: 10 * time.Minute}}, nil
+	// No redirects: a 307/308 would resend the voicemail audio to wherever the local endpoint points.
+	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	return &Client{url: endpoint, cacheDir: cacheDir, http: &http.Client{Timeout: 10 * time.Minute, CheckRedirect: noRedirect}}, nil
 }
 
 func (c *Client) cachePath(id string) string {
